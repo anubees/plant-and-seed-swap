@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% block title %}{{ l.title }} · Plant &amp; seed swap{% endblock %}
+{% block content %}
+  <p><a href="/">← All swaps</a></p>
+  <div class="card" style="max-width: 520px">
+    {% if l.photo and photos_enabled %}<img class="photo-full" src="/photo/{{ l.id }}/full.jpg" alt="Photo of {{ l.title }}">{% endif %}
+    <div class="kind">{{ l.kind }} <span class="status {{ l.status }}">{{ l.status }}</span></div>
+    <h2>{{ l.title }}</h2>
+    <div>{{ l.description }}</div>
+    {% if l.wants %}<div class="wants"><strong>Would like:</strong> {{ l.wants }}</div>{% endif %}
+    <div class="meta">
+      {% if l.ownerName %}Posted by {{ l.ownerName }} · {% endif %}{{ l.neighborhood }}{% if l.neighborhood %} · {% endif %}{{ l.createdAt.strftime('%b %d') }}
+    </div>
+  </div>
+
+  {% if plant %}
+  <p class="card" style="max-width: 520px">
+    🌱 Part of the <a href="/plant/{{ plant.id }}"><strong>{{ plant.name }}</strong></a> family ·
+    generation {{ l.generation or 1 }} · it has grown in {{ plant.homeUids | length }} home{{ '' if (plant.homeUids | length) == 1 else 's' }}.
+    <a href="/plant/{{ plant.id }}">See its family tree →</a>
+  </p>
+  {% endif %}
+
+  <p id="hint" class="meta"></p>
+
+  <form id="offer" class="panel" hidden>
+    <strong>Make an offer</strong>
+    <label>What can you trade, and how should you meet?
+      <textarea name="message" maxlength="300" rows="3" required placeholder="e.g. I have pepper seeds. Weekend porch swap?"></textarea></label>
+    <div><button class="primary" type="submit">Send offer</button></div>
+  </form>
+
+  <p id="owner-tools" hidden>
+    This is your listing. See offers on <a href="/mine">My swaps</a>.
+    <button id="withdraw">Withdraw listing</button>
+  </p>
+  {% if photos_enabled and not l.photo %}
+  <form id="add-photo" class="panel" hidden>
+    <strong>Add a photo</strong>
+    <input type="file" name="photo" accept="image/*" required>
+    <div><button class="primary" type="submit">Upload</button></div>
+  </form>
+  {% endif %}
+{% endblock %}
+
+{% block script %}
+<script type="module">
+  import { startAuth, api, upload, showError } from "/static/app.js";
+  const listing = { id: {{ l.id | tojson }}, ownerUid: {{ l.ownerUid | tojson }}, status: {{ l.status | tojson }} };
+  const $ = (id) => document.getElementById(id);
+
+  startAuth((me) => {
+    const open = listing.status === "open";
+    const mine = me && me.uid === listing.ownerUid;
+    $("offer").hidden = !(me && open && !mine);
+    $("owner-tools").hidden = !(mine && open);
+    if ($("add-photo")) $("add-photo").hidden = !mine;
+    $("hint").textContent = !open ? "This swap is closed."
+                          : !me ? "Sign in to make an offer." : "";
+  });
+
+  $("offer").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    showError("");
+    const button = e.target.querySelector("button");
+    button.disabled = true;
+    try {
+      await api("/api/listings/" + listing.id + "/offers", Object.fromEntries(new FormData(e.target)));
+      $("offer").hidden = true;
+      $("hint").textContent = "Offer sent! You'll see the answer on My swaps.";
+    } catch (err) {
+      showError(err.message);
+      button.disabled = false;
+    }
+  });
+
+  const photoError = new URLSearchParams(location.search).get("photo_error");
+  if (photoError) showError("Your listing is posted, but the photo didn't upload: " + photoError);
+
+  if ($("add-photo")) $("add-photo").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    showError("");
+    const button = e.target.querySelector("button");
+    button.disabled = true;
+    button.textContent = "Uploading…";
+    try {
+      await upload("/api/listings/" + listing.id + "/photo", "photo", e.target.photo.files[0]);
+      location.href = "/listing/" + listing.id;
+    } catch (err) {
+      showError(err.message);
+      button.disabled = false;
+      button.textContent = "Upload";
+    }
+  });
+
+  $("withdraw").addEventListener("click", async () => {
+    showError("");
+    $("withdraw").disabled = true;
+    try {
+      await api("/api/listings/" + listing.id + "/withdraw", {});
+      location.reload();
+    } catch (err) {
+      showError(err.message);
+      $("withdraw").disabled = false;
+    }
+  });
+</script>
+{% endblock %}

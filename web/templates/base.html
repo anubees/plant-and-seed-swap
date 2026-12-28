@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>{% block title %}Plant &amp; seed swap{% endblock %}</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  {% block head %}{% endblock %}
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 960px; margin: 2rem auto; padding: 0 1rem; color: #223; }
+    a { color: #2f6b3a; }
+    h1 { margin-bottom: .25rem; } h1 a { color: inherit; text-decoration: none; }
+    .sub { color: #667; margin-top: 0; }
+    .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap; }
+    nav { display: flex; gap: .5rem; flex-wrap: wrap; margin: 1rem 0; }
+    nav a { padding: .25rem .75rem; border: 1px solid #cdd; border-radius: 999px; text-decoration: none; color: #234; }
+    nav a.on { background: #2f6b3a; color: #fff; border-color: #2f6b3a; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 1rem; }
+    .card { border: 1px solid #dde; border-radius: 10px; padding: 1rem; }
+    .card h2 { font-size: 1.1rem; margin: .25rem 0 .5rem; } .card h2 a { color: inherit; text-decoration: none; }
+    .kind { font-size: .75rem; text-transform: uppercase; letter-spacing: .05em; color: #2f6b3a; }
+    .meta { color: #667; font-size: .85rem; }
+    .wants { margin-top: .5rem; font-size: .9rem; }
+    .status { display: inline-block; font-size: .75rem; padding: 0 .5rem; border-radius: 4px; background: #eef; }
+    .status.accepted, .status.traded { background: #dfd; } .status.declined, .status.withdrawn { background: #eee; }
+    button, .button { padding: .4rem .9rem; border-radius: 6px; border: 1px solid #2f6b3a; background: #fff;
+                      color: #2f6b3a; cursor: pointer; font: inherit; text-decoration: none; }
+    button.primary, .button.primary { background: #2f6b3a; color: #fff; }
+    button:disabled { opacity: .5; cursor: default; }
+    form.panel { border: 1px solid #dde; border-radius: 10px; padding: 1rem; margin: 1rem 0; display: grid; gap: .6rem; max-width: 520px; }
+    form.panel label { display: grid; gap: .2rem; font-size: .9rem; }
+    input, select, textarea { font: inherit; padding: .4rem; border: 1px solid #ccd; border-radius: 6px; }
+    #flash { background: #fee; border: 1px solid #f99; padding: .5rem .75rem; border-radius: 6px; }
+    .card img.photo { width: calc(100% + 2rem); margin: -1rem -1rem .75rem; height: 180px; object-fit: cover;
+                      border-radius: 10px 10px 0 0; display: block; background: #f1f4f1; }
+    img.photo-full { max-width: 100%; border-radius: 10px; display: block; margin-bottom: .75rem; }
+    ul.tree img { width: 36px; height: 36px; object-fit: cover; border-radius: 6px; vertical-align: middle; margin-right: .35rem; }
+    .stats { display: flex; gap: 1.5rem; margin: 1rem 0; }
+    .stats div { display: grid; } .stats strong { font-size: 1.8rem; color: #2f6b3a; } .stats span { color: #667; font-size: .85rem; }
+    ul.tree, ul.tree ul { list-style: none; padding-left: 1.25rem; border-left: 2px solid #cfe3d2; }
+    ul.tree li { margin: .5rem 0; }
+    #account { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
+  </style>
+</head>
+<body>
+  <div class="top">
+    <div>
+      <h1><a href="/">Plant &amp; seed swap</a></h1>
+      <p class="sub">Seeds, cuttings and plants your neighbors want to trade.</p>
+    </div>
+    <div id="account">
+      <button id="sign-in" class="primary" hidden>Sign in with Google</button>
+      <span id="signed-in" hidden>Hi, <strong id="who"></strong>
+        <a class="button" href="/mine">My swaps</a> <button id="sign-out">Sign out</button></span>
+    </div>
+  </div>
+  <p id="flash" hidden></p>
+
+  {% block content %}{% endblock %}
+
+  <script id="firebase-config" type="application/json">{{ firebase_config | tojson }}</script>
+  {% block script %}
+  <script type="module">
+    import { startAuth } from "/static/app.js";
+    startAuth();
+  </script>
+  {% endblock %}
+</body>
+</html>

@@ -1,0 +1,140 @@
+{% extends "base.html" %}
+{% block content %}
+  <p><button id="new-toggle" class="primary" hidden>+ Post a swap</button></p>
+
+  <form id="new-listing" class="panel" {{ '' if parent else 'hidden' }}>
+    {% if parent %}
+    <strong>Pass it on 🌱</strong>
+    <p class="meta" style="margin:0">Continuing the <a href="/plant/{{ parent.plantId }}">{{ parent.plantName or parent.title }}</a> family.
+      Your listing will be generation {{ (parent.generation or 1) + 1 }}.</p>
+    <input type="hidden" name="parentListingId" value="{{ parent.id }}">
+    {% else %}
+    <strong>Post a swap</strong>
+    <label>Give this plant a family name (optional)
+      <input name="plantName" maxlength="60" placeholder="e.g. Grandma Rose's Pothos"></label>
+    {% endif %}
+    <label>What is it?
+      <input name="title" maxlength="80" required placeholder="e.g. Basil seedlings" value="{{ parent.title if parent else '' }}"></label>
+    <label>Kind
+      <select name="kind">{% for k in kinds %}<option value="{{ k }}">{{ k | capitalize }}</option>{% endfor %}</select></label>
+    <label>Description
+      <textarea name="description" maxlength="500" rows="3" placeholder="How many, how big, any care tips"></textarea></label>
+    <label>What you'd like in return (optional)
+      <input name="wants" maxlength="200" placeholder="e.g. Pepper seeds"></label>
+    <label>Neighborhood (optional)
+      <input name="neighborhood" maxlength="60" placeholder="e.g. Maple St"></label>
+    {% if photos_enabled %}
+    <label>Photo (optional)
+      <input type="file" name="photo" accept="image/*"></label>
+    {% if ai_enabled %}
+    <div id="ai-box" hidden>
+      <button type="button" id="identify">✨ What plant is this?</button>
+      <span id="ai-result" class="meta"></span>
+      <div class="meta">The photo is sent to Google's Gemini AI to guess the plant. Skip this if you'd rather not.</div>
+    </div>
+    {% endif %}
+    {% endif %}
+    <div><button class="primary" type="submit">Post</button> <button type="button" id="new-cancel">Cancel</button></div>
+  </form>
+
+  <nav>
+    <a href="/" class="{{ 'on' if not kind }}">All</a>
+    {% for k in kinds %}
+      <a href="/?kind={{ k }}" class="{{ 'on' if kind == k }}">{{ k | capitalize }}s</a>
+    {% endfor %}
+  </nav>
+
+  <div class="grid">
+    {% for l in listings %}
+    <div class="card">
+      {% if l.photo and photos_enabled %}<a href="/listing/{{ l.id }}"><img class="photo" src="/photo/{{ l.id }}/thumb.jpg" alt="" loading="lazy"></a>{% endif %}
+      <div class="kind">{{ l.kind }}{% if l.generation and l.generation > 1 %} · <a href="/plant/{{ l.plantId }}" title="Part of a plant family">🌱 generation {{ l.generation }}</a>{% endif %}</div>
+      <h2><a href="/listing/{{ l.id }}">{{ l.title }}</a></h2>
+      <div>{{ l.description }}</div>
+      {% if l.wants %}<div class="wants"><strong>Would like:</strong> {{ l.wants }}</div>{% endif %}
+      <div class="meta">{{ l.neighborhood }}{% if l.neighborhood %} · {% endif %}{{ l.createdAt.strftime('%b %d') }}
+        · <a href="/listing/{{ l.id }}">Make an offer</a></div>
+    </div>
+    {% else %}
+    <p>No open swaps yet.</p>
+    {% endfor %}
+  </div>
+
+  {% if next_before %}
+  <p><a href="/?{{ 'kind=' ~ kind ~ '&' if kind }}before={{ next_before | urlencode }}">Older swaps →</a></p>
+  {% endif %}
+{% endblock %}
+
+{% block script %}
+<script type="module">
+  import { startAuth, api, upload, showError } from "/static/app.js";
+  const form = document.getElementById("new-listing");
+  const toggle = document.getElementById("new-toggle");
+
+  const passingOn = {{ 'true' if parent else 'false' }};
+  startAuth((me) => {
+    toggle.hidden = !me || passingOn;
+    form.hidden = !me || !passingOn;
+    if (!me && passingOn) showError("Sign in to pass this plant on.");
+  });
+  toggle.addEventListener("click", () => { form.hidden = false; toggle.hidden = true; });
+  document.getElementById("new-cancel").addEventListener("click", () => {
+    if (passingOn) { location.href = "/mine"; return; }
+    form.hidden = true; toggle.hidden = false;
+  });
+
+  // B7: ask Gemini (through our server) to name the plant in the chosen photo and fill in the form.
+  const aiBox = document.getElementById("ai-box");
+  if (aiBox) {
+    const result = document.getElementById("ai-result");
+    const askButton = document.getElementById("identify");
+    form.elements.photo.addEventListener("change", () => {
+      aiBox.hidden = !form.elements.photo.files.length;
+      result.textContent = "";
+    });
+    askButton.addEventListener("click", async () => {
+      showError("");
+      askButton.disabled = true;
+      result.textContent = "Looking…";
+      try {
+        const g = await upload("/api/identify", "photo", form.elements.photo.files[0]);
+        if (!g.is_plant) {
+          result.textContent = "I couldn't spot a plant in that photo.";
+        } else {
+          result.textContent = "Looks like: " + (g.common_name || "a plant") + " (" + g.confidence + " confidence). Check the form and edit anything that's off.";
+          if (!form.elements.title.value) form.elements.title.value = g.suggested_title;
+          form.elements.kind.value = g.kind;
+          if (!form.elements.description.value && g.care_tip) form.elements.description.value = "Care tip: " + g.care_tip;
+        }
+      } catch (err) {
+        result.textContent = "";
+        showError(err.message);
+      }
+      askButton.disabled = false;
+    });
+  }
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    showError("");
+    const button = form.querySelector("button[type=submit]");
+    button.disabled = true;
+    const fields = Object.fromEntries(new FormData(form));
+    const photo = fields.photo;
+    delete fields.photo;
+    let id = null;
+    try {
+      ({ id } = await api("/api/listings", fields));
+      if (photo && photo.size) {
+        button.textContent = "Uploading photo…";
+        await upload("/api/listings/" + id + "/photo", "photo", photo);
+      }
+      location.href = "/listing/" + id;
+    } catch (err) {
+      if (id) { location.href = "/listing/" + id + "?photo_error=" + encodeURIComponent(err.message); return; }
+      showError(err.message);
+      button.disabled = false;
+    }
+  });
+</script>
+{% endblock %}

@@ -1,0 +1,74 @@
+# Deploys the web app to Cloud Run whenever main changes under web/ (or when you press "Run workflow").
+#
+# No keys are stored in GitHub. GitHub proves "I am a run of THIS repo on main" with a short-lived
+# OIDC token; Google's Workload Identity Federation swaps it for a 1-hour token for the
+# plant-swap-deployer service account. Set it up once with scripts/setup_github_deploy.sh.
+#
+# Repository variables used (Settings > Secrets and variables > Actions > Variables):
+#   GCP_PROJECT_ID      plant-and-seed-swap
+#   GCP_REGION          us-central1
+#   WIF_PROVIDER        projects/<number>/locations/global/workloadIdentityPools/github/providers/plant-swap-repo
+#   FIREBASE_API_KEY    the web apiKey from Firebase (not a secret; it only names the project)
+#   PHOTO_BUCKET        plant-and-seed-swap-listing-photos   (leave unset to run without photos)
+#   ENABLE_AI           true, once step B7 (Gemini key in Secret Manager) is done
+name: deploy
+
+on:
+  push:
+    branches: [main]
+    paths: ["web/**", ".github/workflows/deploy.yml"]
+  workflow_dispatch:
+
+# One deploy at a time; a newer push waits rather than racing an older one.
+concurrency:
+  group: deploy-plant-swap-web
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write   # lets this job ask GitHub for the OIDC token
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    env:
+      PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+      REGION: ${{ vars.GCP_REGION || 'us-central1' }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Sign in to Google Cloud as the deployer (no keys)
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          service_account: plant-swap-deployer@${{ vars.GCP_PROJECT_ID }}.iam.gserviceaccount.com
+
+      - uses: google-github-actions/setup-gcloud@v3
+
+      - name: Deploy to Cloud Run (same settings as the README deploy command)
+        env:
+          FIREBASE_API_KEY: ${{ vars.FIREBASE_API_KEY }}
+          PHOTO_BUCKET: ${{ vars.PHOTO_BUCKET }}
+          ENABLE_AI: ${{ vars.ENABLE_AI }}
+        run: |
+          SECRETS=()
+          if [ "${ENABLE_AI}" = "true" ]; then
+            SECRETS=(--set-secrets "GEMINI_API_KEY=gemini-api-key:latest")
+          fi
+          gcloud run deploy plant-swap-web \
+            --project "$PROJECT_ID" \
+            --source web \
+            --region "$REGION" \
+            --service-account "plant-swap-web@${PROJECT_ID}.iam.gserviceaccount.com" \
+            --build-service-account "projects/${PROJECT_ID}/serviceAccounts/plant-swap-build@${PROJECT_ID}.iam.gserviceaccount.com" \
+            --min-instances 0 --max-instances 2 \
+            --set-env-vars "FIREBASE_PROJECT_ID=${PROJECT_ID},FIREBASE_API_KEY=${FIREBASE_API_KEY},PHOTO_BUCKET=${PHOTO_BUCKET}" \
+            "${SECRETS[@]}" \
+            --quiet
+
+      - name: Show the site address
+        run: |
+          URL=$(gcloud run services describe plant-swap-web --project "$PROJECT_ID" --region "$REGION" --format 'value(status.url)')
+          echo "Deployed: $URL" | tee -a "$GITHUB_STEP_SUMMARY"

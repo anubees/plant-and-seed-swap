@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}{{ plant.name }} · a plant family on Plant &amp; seed swap{% endblock %}
+{% block head %}
+  <meta property="og:title" content="{{ plant.name }}: grown in {{ homes }} home{{ '' if homes == 1 else 's' }}">
+  <meta property="og:description" content="A {{ plant.kind or 'plant' }} family started by {{ plant.startedBy or 'a neighbor' }}, passed from neighbor to neighbor. {{ plant.maxGeneration or 1 }} generation{{ '' if (plant.maxGeneration or 1) == 1 else 's' }} so far.">
+  <meta property="og:type" content="website">
+  {% if og_image %}<meta property="og:image" content="{{ og_image }}">{% endif %}
+{% endblock %}
+{% block content %}
+  <p><a href="/">← All swaps</a></p>
+
+  <div class="card" style="max-width: 640px">
+    <div class="kind">🌱 Plant family</div>
+    <h2 style="font-size: 1.6rem">{{ plant.name }}</h2>
+    <p>Started by <strong>{{ plant.startedBy or 'a neighbor' }}</strong>{% if plant.createdAt %} on {{ plant.createdAt.strftime('%b %d, %Y') }}{% endif %}.</p>
+    <div class="stats">
+      <div><strong>{{ homes }}</strong><span>home{{ '' if homes == 1 else 's' }}</span></div>
+      <div><strong>{{ plant.maxGeneration or 1 }}</strong><span>generation{{ '' if (plant.maxGeneration or 1) == 1 else 's' }}</span></div>
+      <div><strong>{{ neighborhoods }}</strong><span>neighborhood{{ '' if neighborhoods == 1 else 's' }}</span></div>
+    </div>
+    <p><button id="share" class="primary">Share this plant's story</button> <span id="share-note" class="meta"></span></p>
+  </div>
+
+  <h2>Family tree</h2>
+  {% macro node(m) %}
+    <li>
+      <a href="/listing/{{ m.id }}">{% if m.photo and photos_enabled %}<img src="/photo/{{ m.id }}/thumb.jpg" alt="" loading="lazy">{% endif %}{{ m.title }}</a>
+      <span class="meta">· gen {{ m.generation or 1 }} · {{ m.ownerFirst }}{% if m.neighborhood %}, {{ m.neighborhood }}{% endif %} · {{ m.createdAt.strftime('%b %Y') }}</span>
+      <span class="status {{ m.status }}">{{ m.status }}</span>
+      {% if m.children %}<ul>{% for c in m.children %}{{ node(c) }}{% endfor %}</ul>{% endif %}
+    </li>
+  {% endmacro %}
+  <ul class="tree">{% for r in roots %}{{ node(r) }}{% endfor %}</ul>
+  <p class="meta">Got a piece of this plant in a swap? Find it under <a href="/mine">My swaps</a> and choose <strong>Pass it on</strong> to add the next generation.</p>
+{% endblock %}
+
+{% block script %}
+<script type="module">
+  import { startAuth } from "/static/app.js";
+  startAuth();
+  const text = {{ (plant.name ~ " has grown in " ~ homes ~ " home" ~ ('' if homes == 1 else 's') ~ ", passed from neighbor to neighbor.") | tojson }};
+  document.getElementById("share").addEventListener("click", async () => {
+    const data = { title: {{ plant.name | tojson }}, text, url: location.href };
+    try {
+      if (navigator.share) await navigator.share(data);
+      else { await navigator.clipboard.writeText(text + " " + location.href);
+             document.getElementById("share-note").textContent = "Link copied!"; }
+    } catch (e) { /* the person closed the share sheet */ }
+  });
+</script>
+{% endblock %}

@@ -1,0 +1,8 @@
+# Files Cloud Build does not need when deploying with --source web
+.gcloudignore
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+.env.*

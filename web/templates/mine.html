@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block title %}My swaps · Plant &amp; seed swap{% endblock %}
+{% block content %}
+  <p><a href="/">← All swaps</a></p>
+  <p id="signed-out-note" class="meta" hidden>Sign in to see your swaps.</p>
+  <div id="mine" hidden>
+    <h2>Offers on my listings</h2>
+    <div id="received" class="grid"></div>
+    <h2>My listings</h2>
+    <div id="listings" class="grid"></div>
+    <h2>Offers I made</h2>
+    <div id="made" class="grid"></div>
+  </div>
+{% endblock %}
+
+{% block script %}
+<script type="module">
+  import { startAuth, api, showError, el } from "/static/app.js";
+  const $ = (id) => document.getElementById(id);
+  const statusTag = (s) => el("span", { class: "status " + s }, s);
+  const emptyNote = (text) => el("p", { class: "meta" }, text);
+
+  async function act(url, button) {
+    showError("");
+    button.disabled = true;
+    try { await api(url, {}); await load(); }
+    catch (err) { showError(err.message); button.disabled = false; }
+  }
+
+  function contact(o) {
+    return o.contactEmail
+      ? el("p", {}, "Swap agreed! Contact: ", el("a", { href: "mailto:" + o.contactEmail }, o.contactEmail))
+      : "";
+  }
+
+  function receivedCard(o) {
+    const card = el("div", { class: "card" },
+      el("div", { class: "kind" }, "For: ", el("a", { href: "/listing/" + o.listingId }, o.listingTitle || "listing"), " ", statusTag(o.status)),
+      el("p", {}, el("strong", {}, o.fromName || "A neighbor"), ": ", o.message),
+      contact(o));
+    if (o.status === "pending") {
+      const accept = el("button", { class: "primary" }, "Accept");
+      const decline = el("button", {}, "Decline");
+      accept.addEventListener("click", () => act("/api/offers/" + o.id + "/accept", accept));
+      decline.addEventListener("click", () => act("/api/offers/" + o.id + "/decline", decline));
+      card.append(el("div", {}, accept, " ", decline));
+    }
+    return card;
+  }
+
+  function listingCard(l) {
+    return el("div", { class: "card" },
+      el("div", { class: "kind" }, l.kind, " ", statusTag(l.status)),
+      el("h2", {}, el("a", { href: "/listing/" + l.id }, l.title)),
+      el("div", { class: "meta" }, l.description));
+  }
+
+  function madeCard(o) {
+    const card = el("div", { class: "card" },
+      el("div", { class: "kind" }, "For: ", el("a", { href: "/listing/" + o.listingId }, o.listingTitle || "listing"), " ", statusTag(o.status)),
+      el("p", { class: "meta" }, o.message),
+      contact(o));
+    if (o.status === "accepted") {
+      // You received this plant: keep its family growing by posting a cutting or seeds from it.
+      card.append(el("p", {}, el("a", { class: "button primary", href: "/?from=" + encodeURIComponent(o.listingId) }, "🌱 Pass it on")));
+    }
+    return card;
+  }
+
+  async function load() {
+    const data = await api("/api/mine");
+    $("received").replaceChildren(...(data.received.length ? data.received.map(receivedCard) : [emptyNote("No offers yet.")]));
+    $("listings").replaceChildren(...(data.listings.length ? data.listings.map(listingCard) : [emptyNote("You haven't posted anything yet.")]));
+    $("made").replaceChildren(...(data.made.length ? data.made.map(madeCard) : [emptyNote("You haven't made any offers yet.")]));
+  }
+
+  startAuth(async (me) => {
+    $("mine").hidden = !me;
+    $("signed-out-note").hidden = !!me;
+    if (me) { try { await load(); } catch (err) { showError(err.message); } }
+  });
+</script>
+{% endblock %}
