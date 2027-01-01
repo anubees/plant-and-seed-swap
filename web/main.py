@@ -10,6 +10,8 @@ B4  offers: make, accept, decline    POST /api/listings/<id>/offers
 B5  one photo per listing           POST /api/listings/<id>/photo, GET /photo/<id>/<size>.jpg
 B6  plant family trees               GET  /plant/<plantId>
 B7  "What plant is this?" (Gemini)   POST /api/identify
+B8  read APIs for the React site and a future mobile app (docs/API.md)
+                                     GET /api/config, /api/listings, /api/listings/<id>, /api/plants/<id>
     "pass it on": post a cutting from a plant you received (parentListingId)
 
 Concepts:
@@ -248,6 +250,89 @@ def mine_page():
 @app.get("/healthz")
 def healthz():
     return "ok"
+
+
+# ---------- B8 read APIs (React site on Cloudflare, future mobile app) ----------
+# Same data as the pages above, as JSON. Public: no sign-in needed to browse.
+# Only what a visitor may see is returned: first names, counts instead of user ids.
+
+def public_listing(d):
+    keep = ("title", "kind", "description", "wants", "neighborhood", "status", "photo", "ownerUid",
+            "plantId", "plantName", "parentListingId", "generation", "createdAt")
+    out = {k: d.get(k) for k in keep if d.get(k) is not None}
+    out["id"] = d["id"]
+    out["ownerFirst"] = first_name(d.get("ownerName"))
+    out.setdefault("generation", 1)
+    return _iso(out)
+
+
+def public_plant(p):
+    return _iso({
+        "id": p["id"], "name": p.get("name", ""), "kind": p.get("kind", ""),
+        "rootListingId": p.get("rootListingId", ""), "startedBy": p.get("startedBy", ""),
+        "homes": len(p.get("homeUids", [])),
+        "neighborhoods": len([n for n in p.get("neighborhoods", []) if n]),
+        "maxGeneration": p.get("maxGeneration", 1), "createdAt": p.get("createdAt"),
+    })
+
+
+@app.get("/api/config")
+def api_config():
+    """Everything a client needs to start: Firebase sign-in settings and which features are on."""
+    return jsonify(firebase=FIREBASE_CONFIG, photos=bool(_bucket), ai=bool(_gemini),
+                   kinds=list(KINDS), limits=LIMITS, pageSize=PAGE_SIZE)
+
+
+@app.get("/api/listings")
+def api_listings():
+    kind = request.args.get("kind", "")
+    if kind and kind not in KINDS:
+        raise ApiError("Unknown kind.")
+    query = _db.collection("listings").where(filter=FieldFilter("status", "==", "open"))
+    if kind:
+        query = query.where(filter=FieldFilter("kind", "==", kind))
+    query = query.order_by("createdAt", direction=firestore.Query.DESCENDING)
+    before = request.args.get("before", "")
+    if before:
+        try:
+            query = query.start_after({"createdAt": datetime.fromisoformat(before)})
+        except ValueError:
+            raise ApiError("Bad page marker.")
+    docs = [d.to_dict() | {"id": d.id} for d in query.limit(PAGE_SIZE).stream()]
+    next_before = docs[-1]["createdAt"].isoformat() if len(docs) == PAGE_SIZE else ""
+    return jsonify(listings=[public_listing(d) for d in docs], nextBefore=next_before)
+
+
+@app.get("/api/listings/<listing_id>")
+def api_listing(listing_id):
+    snap = _db.collection("listings").document(listing_id).get()
+    if not snap.exists:
+        raise ApiError("That listing doesn't exist.", 404)
+    listing = snap.to_dict() | {"id": snap.id}
+    plant = None
+    if listing.get("plantId"):
+        p = _db.collection("plants").document(listing["plantId"]).get()
+        plant = public_plant(p.to_dict() | {"id": p.id}) if p.exists else None
+    return jsonify(listing=public_listing(listing), plant=plant)
+
+
+@app.get("/api/plants/<plant_id>")
+def api_plant(plant_id):
+    """A plant family and its tree. Each node is a listing with a 'children' list."""
+    p = _db.collection("plants").document(plant_id).get()
+    if not p.exists:
+        raise ApiError("That plant family doesn't exist.", 404)
+    members = sorted((d.to_dict() | {"id": d.id} for d in
+                      _db.collection("listings").where(filter=FieldFilter("plantId", "==", plant_id)).limit(200).stream()),
+                     key=lambda m: m["createdAt"])
+    nodes = {m["id"]: public_listing(m) | {"children": []} for m in members}
+    roots = []
+    for m in members:
+        parent = nodes.get(m.get("parentListingId"))
+        (parent["children"] if parent else roots).append(nodes[m["id"]])
+    cover = next((m["id"] for m in members if m.get("photo")), "")
+    return jsonify(plant=public_plant(p.to_dict() | {"id": p.id}), tree=roots,
+                   coverPhoto=f"/photo/{cover}/full.jpg" if cover else "")
 
 
 # ---------- API: sign-in ----------

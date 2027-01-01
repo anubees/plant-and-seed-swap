@@ -22,11 +22,12 @@ This guide is written for someone **new to Google Cloud (GCP)**. Every step says
 4. [Part A: Set up the project (one time)](#part-a-set-up-the-project-one-time)
 5. [Part B: Build and deploy the app, step by step](#part-b-build-and-deploy-the-app-step-by-step)
 6. [Part C: IAM practice exercises](#part-c-iam-practice-exercises)
-7. [Why this costs $0](#why-this-costs-0)
-8. [Working with a partner](#working-with-a-partner)
-9. [Clean up when you're done](#clean-up-when-youre-done)
-10. [Decisions and guesses](#decisions-and-guesses)
-11. [Sources](#sources)
+7. [Part D: The React site on Cloudflare](#part-d-the-react-site-on-cloudflare)
+8. [Why this costs $0](#why-this-costs-0)
+9. [Working with a partner](#working-with-a-partner)
+10. [Clean up when you're done](#clean-up-when-youre-done)
+11. [Decisions and guesses](#decisions-and-guesses)
+12. [Sources](#sources)
 
 ---
 
@@ -616,6 +617,67 @@ protoPayload.methodName="SetIamPolicy"
 ```
 
 You'll see every IAM change you made in this guide: who, what and when. These "Admin Activity" audit logs are always on and free.
+
+---
+
+## Part D: The React site on Cloudflare
+
+The Flask app keeps doing all the real work (sign-in checks, Firestore, photos, Gemini). Part D puts a React + TypeScript site in front of it, on Cloudflare's free plan. The code is in `frontend/`; the reasons are in [decision 13](ARCHITECTURE_DECISIONS.md#13-react--typescript-front-end-on-cloudflare-flask-api-stays-on-cloud-run-2027-01-01); the API it calls is in [API.md](API.md).
+
+```
+browser ──▶ Cloudflare Worker  ──(React files, free and unlimited)
+                 │  /api/*, /photo/*  ──▶ Flask on Cloud Run ──▶ Firestore, Storage, Gemini
+                 └  /plant/*  adds share-preview tags, then the React page
+```
+
+### D1. Deploy the new API first
+
+The React site needs the read APIs (`/api/config`, `/api/listings`, ...). Push `web/` to `main` (the **deploy** workflow runs), or deploy from Cloud Shell as usual. Check it:
+
+```bash
+URL=$(gcloud run services describe plant-swap-web --region "$REGION" --format 'value(status.url)')
+curl -s "$URL/api/config"
+```
+
+You should see your Firebase `projectId`. Keep `$URL`: it's your **API_ORIGIN**.
+
+### D2. Make a free Cloudflare account and a deploy token
+
+1. Sign up at [dash.cloudflare.com](https://dash.cloudflare.com/sign-up) (free plan; no card needed).
+2. Your **Account ID** is on the account home page (Workers & Pages, right side). Copy it.
+3. Go to **My Profile > API Tokens > Create Token**, pick the **Edit Cloudflare Workers** template, limit it to your account, and create it. Copy the token. It's a real secret: it goes only into GitHub secrets.
+
+### D3. Tell GitHub about Cloudflare
+
+In the repo on GitHub: **Settings > Secrets and variables > Actions**.
+- **Secrets** tab: `CLOUDFLARE_API_TOKEN` (the token) and `CLOUDFLARE_ACCOUNT_ID`.
+- **Variables** tab: `API_ORIGIN` = your Cloud Run URL from D1 (no slash at the end).
+
+Why one secret here when Part A had none? Cloudflare doesn't offer keyless sign-in from GitHub the way Google does (Workload Identity Federation), so a token with only Workers-edit rights is the smallest thing that works.
+
+### D4. Deploy
+
+GitHub **Actions** tab > **frontend** > **Run workflow**. It installs, type-checks, builds, and runs `wrangler deploy`. The log ends with your address, like `https://plant-seed-swap.YOUR-SUBDOMAIN.workers.dev`. After that, every push to `main` that changes `frontend/` deploys by itself, and pull requests are type-checked and built (not deployed).
+
+### D5. Let Google sign-in work on the new address
+
+Firebase only allows sign-in pop-ups from addresses you list. Firebase console > **Authentication > Settings > Authorized domains > Add domain**, and add `plant-seed-swap.YOUR-SUBDOMAIN.workers.dev` (no `https://`). Without this you'll see `auth/unauthorized-domain`, like in B2.
+
+### D6. Try it
+
+Open the workers.dev address. Sign in, post a listing with a photo, try ✨ What plant is this?, make an offer from your partner's account, accept it, and pass it on. Share a family page link in a chat app to see the preview.
+
+**Working on the React code:** in `frontend/`, run `npm install`, then `API_ORIGIN="$URL" npm run dev` and open the address it prints. Vite reloads the page as you edit. `npm run preview` runs the real Worker locally.
+
+**Staying at $0 on Cloudflare:**
+
+| Free allowance | What uses it | Guard |
+|---|---|---|
+| Static files: unlimited | The React app's HTML, JS, CSS | |
+| Workers: 100,000 requests a day, 10 ms CPU each | Only `/api/*`, `/photo/*`, `/plant/*` (`run_worker_first` in `wrangler.jsonc`) | Past the limit Cloudflare answers with error 1027; the free plan never bills |
+| Cloudflare cache | Photos | Repeat photo views don't reach Cloud Run at all |
+
+The old Cloud Run address keeps working too (the server-rendered pages), which is handy while you compare.
 
 ---
 

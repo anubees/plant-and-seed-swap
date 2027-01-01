@@ -279,6 +279,28 @@ Terms from the photo tagger project in `photo-tagger/` that you'll see mentioned
 | **Structured output** | Asking the model to answer in a fixed JSON shape, so the app doesn't have to guess what the text means. |
 | **Prompt** | The instructions sent to the model along with the photo. |
 
+## React and Cloudflare terms (Part D)
+
+| Term | What it means |
+|---|---|
+| **React** | A JavaScript library for building pages out of components that update themselves when data changes. |
+| **TypeScript** | JavaScript with types: you say what shape data has, and mistakes show up before the code runs (`tsc`). |
+| **Component** | A reusable piece of a React page, written as a function that returns what to show (like `ListingCard`). |
+| **Hook** | A React function like `useState` or `useEffect` that gives a component memory or side effects. |
+| **Vite** | The tool that runs the React site while you develop and bundles it into small files for production. |
+| **Single-page app (SPA)** | A site where the browser loads one HTML page and React switches pages without reloading. |
+| **React Router** | The library that maps addresses like `/listing/abc` to React pages. |
+| **Cloudflare** | A company whose network sits in front of websites. Its free plan hosts static sites and small programs. |
+| **Cloudflare Worker** | A small program that runs on Cloudflare's network for each request. Ours forwards API calls and adds share previews. |
+| **Static assets** | Files that never change per visitor (HTML, JS, CSS). Cloudflare serves them free and without limit. |
+| **wrangler** | Cloudflare's command-line tool for running and deploying Workers (`wrangler dev`, `wrangler deploy`). |
+| **workers.dev** | The free address Cloudflare gives each Worker, like `plant-seed-swap.you.workers.dev`. |
+| **HTMLRewriter** | A Worker feature that edits HTML as it streams by; we use it to add `og:` tags. |
+| **API origin** | The base address of the API (your Cloud Run URL) that the Worker forwards to. |
+| **CORS** | Browser rules for calling a different site's API. Not needed here because the Worker makes everything one site. |
+| **JSON API** | URLs that return data (JSON) instead of pages, so any client (web or mobile) can use them. |
+| **React Native / Expo** | Ways to build phone apps with React and TypeScript; a likely next step that reuses `types.ts` and `api.ts`. |
+
 ## Future milestone terms
 
 From the planned "chat with your documents" milestone.

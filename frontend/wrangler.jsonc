@@ -1,0 +1,21 @@
+// Cloudflare Worker settings. Deploy with: npm run deploy   (or the GitHub workflow)
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "plant-seed-swap",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    // React handles its own pages: unknown paths get index.html instead of a 404.
+    "not_found_handling": "single-page-application",
+    // Only these paths run the Worker code (and count toward the free 100,000 a day).
+    // Everything else is a static file: free and unlimited.
+    "run_worker_first": ["/api/*", "/photo/*", "/plant/*"]
+  },
+  "vars": {
+    // Your Cloud Run service URL (gcloud run services describe plant-swap-web --region us-central1 --format 'value(status.url)')
+    "API_ORIGIN": "https://REPLACE-WITH-YOUR-CLOUD-RUN-URL.a.run.app"
+  },
+  "observability": { "enabled": true }
+}

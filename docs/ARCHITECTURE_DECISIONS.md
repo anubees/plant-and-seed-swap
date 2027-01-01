@@ -157,3 +157,23 @@ Each decision lists the choice, the reasons, and the alternatives we didn't pick
 - Calls go through our server, never from the browser, so the key stays secret and daily caps (20 per person, 200 for the app) apply.
 - If Gemini fails or hits its limit, the form still works by hand.
 - The model name is a setting (`GEMINI_MODEL`), so it can change without code edits when Google retires a model.
+
+## 13. React + TypeScript front end on Cloudflare, Flask API stays on Cloud Run (2027-01-01)
+
+**Choice:** the site people see is a React + TypeScript app (Vite), served by a Cloudflare Worker with static assets. The Worker forwards `/api/*` and `/photo/*` to the Flask app on Cloud Run, and fills in share-preview tags on `/plant/*` pages. Flask gained read APIs (`/api/config`, `/api/listings`, `/api/listings/{id}`, `/api/plants/{id}`), documented in [API.md](API.md). The old server-rendered pages still work on the Cloud Run URL.
+
+**Why:** the person wants to learn React with TypeScript and later build a mobile app. One JSON API for every client makes the mobile app mostly a new UI. Cloudflare serves the React files free and without limit, and the back end built and secured on GCP (IAM, Firestore, Secret Manager) doesn't change.
+
+**Why a Worker in front, not the browser calling Cloud Run directly:**
+- One address for everything, so no CORS setup and sign-in tokens never cross sites.
+- Photos are cached at Cloudflare, which saves Cloud Run's free 1 GiB of outbound data.
+- Chat apps don't run JavaScript, so a plain React page can't give a family link a rich preview. The Worker adds the tags.
+
+**Cost guard:** only `/api/*`, `/photo/*` and `/plant/*` run Worker code (the free plan allows 100,000 a day; past that Cloudflare answers with an error, it doesn't bill). Static files don't count.
+
+| Option | Why not chosen |
+|---|---|
+| Keep Flask templates | Works, but doesn't teach React or give a mobile-ready API. |
+| React on Firebase Hosting | Also free, but the person chose Cloudflare. |
+| Move the back end to Cloudflare too (Workers + D1) | Drops the GCP learning goal and everything already built there. |
+
