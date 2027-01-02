@@ -643,30 +643,34 @@ You should see your Firebase `projectId`. Keep `$URL`: it's your **API_ORIGIN**.
 
 ### D2. Make a free Cloudflare account and connect the repo
 
+You'll deploy as a **Worker** (a small program) that both serves the React files and forwards API calls. Cloudflare reads how to do this from `frontend/wrangler.jsonc`, which is already in the repo.
+
 1. Sign up at [dash.cloudflare.com](https://dash.cloudflare.com/sign-up) (free plan; no card needed).
-2. **Workers & Pages > Create > Pages > Connect to Git**, and pick `anubees/plant-and-seed-swap`.
+2. **Workers & Pages > Create > Workers**, and choose to **import / connect a Git repository**. Pick `anubees/plant-and-seed-swap`.
 3. In the build settings, set:
    - **Root directory:** `frontend`
    - **Build command:** `npm run build`
-   - **Build output directory:** `dist`
-   These matter: the build turns the TypeScript source into the files a browser can load. Pointing at the source folder instead is what caused the earlier "MIME type" error.
+   - **Deploy command:** `npx wrangler deploy`
+   There's no "output directory" box in the Worker flow; `wrangler.jsonc` already points at the built `dist/` folder. (Pointing a plain static host at the source folder is what caused the earlier "MIME type" error, which is why we let the Worker build handle it.)
 4. Save and deploy.
 
-The build also bundles the small Worker (`worker/index.ts`) into `dist/_worker.js`, and `public/_routes.json` keeps the static files off it. That one Worker forwards `/api` and `/photo` to Cloud Run and adds share previews to `/plant` pages, so the browser only ever talks to one site.
+`wrangler.jsonc` tells the Worker to serve the files in `dist/`, send `/api` and `/photo` to Cloud Run, and add share previews to `/plant` pages, so the browser only ever talks to one site. The `.assetsignore` file keeps the Worker's own build files from being served to the public.
 
 ### D3. Give it your API address
 
-The site needs to know where the Flask API is. In the Pages project: **Settings > Variables and Secrets** (Production), add a **plaintext variable**:
+The site needs to know where the Flask API is. In the Worker setup, that's the `API_ORIGIN` value in `frontend/wrangler.jsonc` (under `vars`). Edit that line, replacing the placeholder with your Cloud Run URL from D1 (no slash at the end), then commit and push:
 
-- `API_ORIGIN` = your Cloud Run URL from D1, with no slash at the end.
+```
+"vars": { "API_ORIGIN": "https://plant-swap-web-XXXX-uc.a.run.app" }
+```
 
-It's not a secret (it only names your service), so a plaintext variable is right. Redeploy after adding it (**Deployments > the latest > Retry**), because a variable only reaches a new build.
+Keep it in the file, not only in the dashboard: on a Worker, `wrangler.jsonc` wins on every deploy and would overwrite a value you typed in the dashboard. `API_ORIGIN` isn't a secret (it only names your public service), so committing it is fine.
 
 ### D4. It deploys on every push
 
-Pages rebuilds and deploys whenever `main` changes. Your address looks like `https://plant-and-seed-swap.pages.dev`, and you can add a custom domain (like plantbarter.com) under **Custom domains**. Pull requests get their own preview address.
+The Worker rebuilds and deploys whenever `main` changes. Your address looks like `https://plant-and-seed-swap.YOUR-SUBDOMAIN.workers.dev`, and you can add a custom domain (like plantbarter.com) under the Worker's **Settings > Domains & Routes**. Pull requests can get their own preview address.
 
-### D6. Try it
+### D5. Try it
 
 Open your site. Sign in, post a listing with a photo, try ✨ What plant is this?, make an offer from your partner's account, accept it, and pass it on. Share a family page link in a chat app to see the preview.
 
@@ -677,7 +681,7 @@ Open your site. Sign in, post a listing with a photo, try ✨ What plant is this
 | Free allowance | What uses it | Guard |
 |---|---|---|
 | Static files: unlimited | The React app's HTML, JS, CSS | |
-| Pages Functions: 100,000 requests a day | Only `/api`, `/photo`, `/plant` and page loads reach the Worker; `_routes.json` keeps static files off it | Past the limit Cloudflare errors; the free plan never bills |
+| Worker: 100,000 requests a day | Only `/api`, `/photo`, `/plant` and page loads run the Worker (`run_worker_first` in `wrangler.jsonc`); static files don't count | Past the limit Cloudflare errors; the free plan never bills |
 | Cloudflare cache | Photos | Repeat photo views don't reach Cloud Run at all |
 
 The old Cloud Run address keeps working too (the server-rendered pages), which is handy while you compare.

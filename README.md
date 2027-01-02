@@ -66,7 +66,7 @@ GitHub Actions run ──OIDC token: "repo X, branch main"──▶ Workload Ide
 
 ## The React site on Cloudflare
 
-After the API is deployed, follow [guide Part D](docs/GUIDE.md#part-d-the-react-site-on-cloudflare): a free Cloudflare account, connect this repo as a Cloudflare **Pages** project (root `frontend`, build `npm run build`, output `dist`), add the `API_ORIGIN` variable, and add your site's address to Firebase's authorized domains. Pages then rebuilds on every push.
+After the API is deployed, follow [guide Part D](docs/GUIDE.md#part-d-the-react-site-on-cloudflare): a free Cloudflare account, connect this repo as a Cloudflare **Worker** (root `frontend`, build `npm run build`, deploy `npx wrangler deploy`), set `API_ORIGIN` in `frontend/wrangler.jsonc`, and add your site's address to Firebase's authorized domains. It then rebuilds on every push.
 
 ## Staying at $0
 
@@ -79,7 +79,7 @@ Same rules as [the guide's cost section](docs/GUIDE.md#why-this-costs-0). The Gi
 | Cloud Build (each deploy) | 2,500 free build-minutes a month, shared with your other projects | Deploys only run when `web/` changes on `main`, one at a time |
 | Artifact Registry | 0.5 GB free | The cleanup policy from guide step A8 keeps 2 images |
 | Cloudflare static files | Free, unlimited | |
-| Cloudflare Worker code | 100,000 requests a day free | Only `/api`, `/photo` and `/plant` run it; photos are cached; past the limit it errors, never bills |
+| Cloudflare Worker code | 100,000 requests a day free | Only `/api`, `/photo`, `/plant` and page loads run it (`run_worker_first`); static files don't count; photos are cached; past the limit it errors, never bills |
 
 ## Things kept out of git on purpose
 
