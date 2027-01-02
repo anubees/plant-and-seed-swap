@@ -16,7 +16,7 @@
   },
   "vars": {
     // Your Cloud Run service URL (gcloud run services describe plant-swap-web --region us-central1 --format 'value(status.url)')
-    "API_ORIGIN": "https://REPLACE-WITH-YOUR-CLOUD-RUN-URL.a.run.app"
+    "API_ORIGIN": "https://plant-swap-web-2pkz6vuddq-uc.a.run.app"
   },
   "observability": { "enabled": true }
 }
