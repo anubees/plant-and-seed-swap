@@ -1,4 +1,5 @@
-// Cloudflare Worker settings. Deploy with: npm run deploy   (or the GitHub workflow)
+// Cloudflare Worker settings for the Workers CLI path (npm run deploy). The repo deploys
+// via Cloudflare Pages by default (guide Part D); Pages uses dist/_worker.js, not this file.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "plant-seed-swap",

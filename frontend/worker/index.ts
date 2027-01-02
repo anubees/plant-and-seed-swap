@@ -5,14 +5,15 @@
 //               which saves Cloud Run's free 1 GiB of outbound data
 //  /plant/*  -> the React page, with share-preview tags (og:title, og:image) filled in,
 //               so a family link looks good when shared in a chat app
-//  anything else -> the React files (free, unlimited static asset requests)
+//  anything else -> the React files; an address React owns (like /listing/x) falls back to index.html
 //
-// Only the routes in wrangler.jsonc "run_worker_first" run this code; those count
-// toward the free plan's 100,000 Worker requests a day.
+// This same file runs two ways, and both only bill the paths that reach it:
+//  - Cloudflare Workers: wrangler.jsonc serves it with static assets; "run_worker_first" picks the paths.
+//  - Cloudflare Pages: it is bundled to dist/_worker.js, and public/_routes.json keeps static files off it.
 
 interface Env {
   ASSETS: Fetcher;
-  API_ORIGIN: string; // e.g. https://plant-swap-web-abc123-uc.a.run.app (wrangler.jsonc "vars")
+  API_ORIGIN: string; // your Cloud Run URL (Workers: wrangler.jsonc "vars"; Pages: a project variable)
 }
 
 const PHOTO_CACHE_SECONDS = 60 * 60 * 24 * 365;
@@ -23,15 +24,33 @@ export default {
     if (url.pathname.startsWith("/api/")) return forward(request, env);
     if (url.pathname.startsWith("/photo/")) return photo(request, env, ctx);
     if (url.pathname.startsWith("/plant/")) return plantPage(request, env, url);
-    return env.ASSETS.fetch(request);
+    return asset(request, env, url);
   },
 } satisfies ExportedHandler<Env>;
+
+// Serve a static file. If the path is one React handles (no file found, and the browser
+// wants a page), hand back index.html so deep links like /listing/abc work on a reload.
+async function asset(request: Request, env: Env, url: URL): Promise<Response> {
+  const res = await env.ASSETS.fetch(request);
+  if (res.status !== 404) return res;
+  const wantsPage = (request.headers.get("Accept") || "").includes("text/html");
+  if (wantsPage && !url.pathname.includes(".")) {
+    return env.ASSETS.fetch(new Request(new URL("/", url), request));
+  }
+  return res;
+}
 
 function apiUrl(env: Env, url: URL): string {
   return env.API_ORIGIN.replace(/\/$/, "") + url.pathname + url.search;
 }
 
 async function forward(request: Request, env: Env): Promise<Response> {
+  if (!env.API_ORIGIN) {
+    return new Response(JSON.stringify({ error: "This site's API_ORIGIN isn't set yet." }), {
+      status: 503,
+      headers: { "content-type": "application/json" },
+    });
+  }
   const url = new URL(request.url);
   const headers = new Headers(request.headers);
   headers.delete("host");

@@ -641,31 +641,34 @@ curl -s "$URL/api/config"
 
 You should see your Firebase `projectId`. Keep `$URL`: it's your **API_ORIGIN**.
 
-### D2. Make a free Cloudflare account and a deploy token
+### D2. Make a free Cloudflare account and connect the repo
 
 1. Sign up at [dash.cloudflare.com](https://dash.cloudflare.com/sign-up) (free plan; no card needed).
-2. Your **Account ID** is on the account home page (Workers & Pages, right side). Copy it.
-3. Go to **My Profile > API Tokens > Create Token**, pick the **Edit Cloudflare Workers** template, limit it to your account, and create it. Copy the token. It's a real secret: it goes only into GitHub secrets.
+2. **Workers & Pages > Create > Pages > Connect to Git**, and pick `anubees/plant-and-seed-swap`.
+3. In the build settings, set:
+   - **Root directory:** `frontend`
+   - **Build command:** `npm run build`
+   - **Build output directory:** `dist`
+   These matter: the build turns the TypeScript source into the files a browser can load. Pointing at the source folder instead is what caused the earlier "MIME type" error.
+4. Save and deploy.
 
-### D3. Tell GitHub about Cloudflare
+The build also bundles the small Worker (`worker/index.ts`) into `dist/_worker.js`, and `public/_routes.json` keeps the static files off it. That one Worker forwards `/api` and `/photo` to Cloud Run and adds share previews to `/plant` pages, so the browser only ever talks to one site.
 
-In the repo on GitHub: **Settings > Secrets and variables > Actions**.
-- **Secrets** tab: `CLOUDFLARE_API_TOKEN` (the token) and `CLOUDFLARE_ACCOUNT_ID`.
-- **Variables** tab: `API_ORIGIN` = your Cloud Run URL from D1 (no slash at the end).
+### D3. Give it your API address
 
-Why one secret here when Part A had none? Cloudflare doesn't offer keyless sign-in from GitHub the way Google does (Workload Identity Federation), so a token with only Workers-edit rights is the smallest thing that works.
+The site needs to know where the Flask API is. In the Pages project: **Settings > Variables and Secrets** (Production), add a **plaintext variable**:
 
-### D4. Deploy
+- `API_ORIGIN` = your Cloud Run URL from D1, with no slash at the end.
 
-GitHub **Actions** tab > **frontend** > **Run workflow**. It installs, type-checks, builds, and runs `wrangler deploy`. The log ends with your address, like `https://plant-seed-swap.YOUR-SUBDOMAIN.workers.dev`. After that, every push to `main` that changes `frontend/` deploys by itself, and pull requests are type-checked and built (not deployed).
+It's not a secret (it only names your service), so a plaintext variable is right. Redeploy after adding it (**Deployments > the latest > Retry**), because a variable only reaches a new build.
 
-### D5. Let Google sign-in work on the new address
+### D4. It deploys on every push
 
-Firebase only allows sign-in pop-ups from addresses you list. Firebase console > **Authentication > Settings > Authorized domains > Add domain**, and add `plant-seed-swap.YOUR-SUBDOMAIN.workers.dev` (no `https://`). Without this you'll see `auth/unauthorized-domain`, like in B2.
+Pages rebuilds and deploys whenever `main` changes. Your address looks like `https://plant-and-seed-swap.pages.dev`, and you can add a custom domain (like plantbarter.com) under **Custom domains**. Pull requests get their own preview address.
 
 ### D6. Try it
 
-Open the workers.dev address. Sign in, post a listing with a photo, try ✨ What plant is this?, make an offer from your partner's account, accept it, and pass it on. Share a family page link in a chat app to see the preview.
+Open your site. Sign in, post a listing with a photo, try ✨ What plant is this?, make an offer from your partner's account, accept it, and pass it on. Share a family page link in a chat app to see the preview.
 
 **Working on the React code:** in `frontend/`, run `npm install`, then `API_ORIGIN="$URL" npm run dev` and open the address it prints. Vite reloads the page as you edit. `npm run preview` runs the real Worker locally.
 
@@ -674,7 +677,7 @@ Open the workers.dev address. Sign in, post a listing with a photo, try ✨ What
 | Free allowance | What uses it | Guard |
 |---|---|---|
 | Static files: unlimited | The React app's HTML, JS, CSS | |
-| Workers: 100,000 requests a day, 10 ms CPU each | Only `/api/*`, `/photo/*`, `/plant/*` (`run_worker_first` in `wrangler.jsonc`) | Past the limit Cloudflare answers with error 1027; the free plan never bills |
+| Pages Functions: 100,000 requests a day | Only `/api`, `/photo`, `/plant` and page loads reach the Worker; `_routes.json` keeps static files off it | Past the limit Cloudflare errors; the free plan never bills |
 | Cloudflare cache | Photos | Repeat photo views don't reach Cloud Run at all |
 
 The old Cloud Run address keeps working too (the server-rendered pages), which is handy while you compare.

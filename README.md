@@ -24,7 +24,6 @@ Built as a learning project, designed to cost **$0**: a React + TypeScript site 
 | `scripts/seed_sample_listings.py` | Adds 5 sample listings |
 | `.github/workflows/check.yml` | On every push and pull request: Python tests, and the React type check and build |
 | `.github/workflows/deploy.yml` | On push to `main` (changes under `web/`) or by hand: deploy the API to Cloud Run |
-| `.github/workflows/frontend.yml` | Pull requests: type check and build. Push to `main` (changes under `frontend/`): deploy to Cloudflare |
 | `tests/` | Quick tests with fake Firestore, no Google Cloud needed |
 
 ## Deploy from GitHub
@@ -67,7 +66,7 @@ GitHub Actions run ──OIDC token: "repo X, branch main"──▶ Workload Ide
 
 ## The React site on Cloudflare
 
-After the API is deployed, follow [guide Part D](docs/GUIDE.md#part-d-the-react-site-on-cloudflare): a free Cloudflare account, two GitHub secrets (`CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`), one variable (`API_ORIGIN`), run the **frontend** workflow, and add the workers.dev address to Firebase's authorized domains.
+After the API is deployed, follow [guide Part D](docs/GUIDE.md#part-d-the-react-site-on-cloudflare): a free Cloudflare account, connect this repo as a Cloudflare **Pages** project (root `frontend`, build `npm run build`, output `dist`), add the `API_ORIGIN` variable, and add your site's address to Firebase's authorized domains. Pages then rebuilds on every push.
 
 ## Staying at $0
 
